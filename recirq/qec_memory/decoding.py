@@ -117,7 +117,13 @@ def create_dem(
     Args:
         hardware_stim_circuit: The circuit that was run on hardware, converted to a stim circuit.
         si_1000_error_rate: The parameter p in stimflow.NoiseModel.si1000.
-        decompose_errors: Whether to decompose errors into graphlike components.
+        decompose_errors: Whether to decompose composite error mechanisms into
+            graphlike components (affecting at most two detectors). PyMatching
+            ignores error mechanisms with more than two detection events unless
+            they are decomposed, so set this to True for codes with hyperedge
+            errors such as surface codes. Defaults to False to match Stim's
+            default and avoid decomposition failures on circuits with
+            undecomposable hyperedges.
 
     Returns:
         The detector error model.
@@ -188,8 +194,13 @@ def get_logical_error_probability(
         per_observable: If True, return a 1D array of logical error probabilities
             for each observable individually. If False (default), return the joint
             logical error probability (probability that any observable flipped).
-        decompose_errors: Whether to decompose errors into graphlike components
-            when constructing the detector error model.
+        decompose_errors: Whether to decompose composite error mechanisms into
+            graphlike components when constructing the detector error model.
+            PyMatching ignores error mechanisms with more than two detection
+            events unless they are decomposed, so set this to True for codes
+            with hyperedge errors such as surface codes. Defaults to False to
+            match Stim's default and avoid decomposition failures on circuits
+            with undecomposable hyperedges.
 
     Returns:
         The joint logical error probability as a float if `per_observable` is False,

@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from collections.abc import Sequence
+
 import cirq
 import numpy as np
 import pandas as pd
@@ -21,9 +23,25 @@ import stimcirq
 
 import recirq.qec_memory.decoding as qec_decoding
 
+_REPETITION_CODE_KEYS = (
+    "0",
+    "1",
+    "2[0]",
+    "2[1]",
+    "2[2]",
+    "2[3]",
+    "3[0]",
+    "3[1]",
+    "3[2]",
+    "3[3]",
+    "10",
+    "11",
+    "12",
+)
+
 
 def _generate_fake_qec_data(
-    keys: list[str], error_rate: float, shots: int, rng: np.random.Generator
+    keys: Sequence[str], error_rate: float, shots: int, rng: np.random.Generator
 ) -> pd.DataFrame:
     """Generate fake QEC data for testing.
 
@@ -60,21 +78,6 @@ def test_get_pre_loop_key():
 )
 def test_get_logical_error_probability():
     rng = np.random.default_rng(0)
-    keys = [
-        "0",
-        "1",
-        "2[0]",
-        "2[1]",
-        "2[2]",
-        "2[3]",
-        "3[0]",
-        "3[1]",
-        "3[2]",
-        "3[3]",
-        "10",
-        "11",
-        "12",
-    ]
     shots = 10
     stim_circuit = stim.Circuit.generated(
         "repetition_code:memory", rounds=5, distance=3
@@ -85,7 +88,7 @@ def test_get_logical_error_probability():
         [0.0, 0.0, 0.0, 0.7],
         [0.0, 0.0, 0.0, 0.6],
     ):
-        data = _generate_fake_qec_data(keys, error_rate, shots, rng)
+        data = _generate_fake_qec_data(_REPETITION_CODE_KEYS, error_rate, shots, rng)
         assert (
             qec_decoding.get_logical_error_probability(data, circuit, 0.001)
             == expected_lep_false
@@ -102,6 +105,12 @@ def test_get_logical_error_probability():
             )
             == expected_lep_true
         )
+        per_obs_lep = qec_decoding.get_logical_error_probability(
+            data, circuit, 0.001, per_observable=True
+        )
+        assert isinstance(per_obs_lep, np.ndarray)
+        assert per_obs_lep.shape == (1,)
+        np.testing.assert_array_equal(per_obs_lep, np.array([expected_lep_false]))
 
 
 @pytest.mark.skipif(
@@ -110,21 +119,6 @@ def test_get_logical_error_probability():
 )
 def test_get_logical_error_probability_no_observables():
     rng = np.random.default_rng(0)
-    keys = [
-        "0",
-        "1",
-        "2[0]",
-        "2[1]",
-        "2[2]",
-        "2[3]",
-        "3[0]",
-        "3[1]",
-        "3[2]",
-        "3[3]",
-        "10",
-        "11",
-        "12",
-    ]
     shots = 10
     stim_circuit = stim.Circuit.generated(
         "repetition_code:memory", rounds=5, distance=3
@@ -134,7 +128,7 @@ def test_get_logical_error_probability_no_observables():
         if inst.name != "OBSERVABLE_INCLUDE":
             stim_circuit_no_obs.append(inst)
     circuit_no_obs = stimcirq.stim_circuit_to_cirq_circuit(stim_circuit_no_obs)
-    data = _generate_fake_qec_data(keys, 0.1, shots, rng)
+    data = _generate_fake_qec_data(_REPETITION_CODE_KEYS, 0.1, shots, rng)
 
     hardware_stim_circuit = qec_decoding.cirq_to_stim_hardware_circuit(circuit_no_obs)
     _, obs_arr = qec_decoding.extract_detection_events(data, hardware_stim_circuit)
@@ -153,30 +147,23 @@ def test_get_logical_error_probability_no_observables():
     reason="Requires pre-release version of Cirq",
 )
 def test_get_logical_error_probability_multi_observable():
-    rng = np.random.default_rng(0)
-    keys = [
-        "0",
-        "1",
-        "2[0]",
-        "2[1]",
-        "2[2]",
-        "2[3]",
-        "3[0]",
-        "3[1]",
-        "3[2]",
-        "3[3]",
-        "10",
-        "11",
-        "12",
-    ]
-    shots = 10
+    # Combine the distance-3 repetition code (observable 0, final data keys
+    # "10", "11", "12") with an independent 3-qubit repetition block
+    # (observable 1, data keys "13", "14", "15") so the two logical observables
+    # can fail independently.
+    keys = [*_REPETITION_CODE_KEYS, "13", "14", "15"]
     stim_circuit = stim.Circuit.generated(
         "repetition_code:memory", rounds=5, distance=3
     )
-    stim_circuit.append("OBSERVABLE_INCLUDE", [stim.target_rec(-2)], 1)
+    stim_circuit.append("R", [5, 6, 7])
+    stim_circuit.append("M", [5, 6, 7])
+    stim_circuit.append("DETECTOR", [stim.target_rec(-3), stim.target_rec(-2)])
+    stim_circuit.append("DETECTOR", [stim.target_rec(-2), stim.target_rec(-1)])
+    stim_circuit.append("OBSERVABLE_INCLUDE", [stim.target_rec(-1)], 1)
     circuit = stimcirq.stim_circuit_to_cirq_circuit(stim_circuit)
 
-    data_noiseless = _generate_fake_qec_data(keys, 0.0, shots, rng)
+    shots = 5
+    data_noiseless = pd.DataFrame(0, index=np.arange(shots), columns=keys)
     assert (
         qec_decoding.get_logical_error_probability(data_noiseless, circuit, 0.001)
         == 0.0
@@ -188,11 +175,25 @@ def test_get_logical_error_probability_multi_observable():
         np.array([0.0, 0.0]),
     )
 
-    data_noisy = _generate_fake_qec_data(keys, 0.5, shots, rng)
-    joint_lep = qec_decoding.get_logical_error_probability(data_noisy, circuit, 0.001)
+    # Construct 5 deterministic shots covering all combinations of logical errors
+    # as well as correctable single-qubit errors on each observable's qubit:
+    #   shot 0: no errors -> decoded [0, 0]
+    #   shot 1: logical flip on obs 0 + correctable single error on obs 1 -> [1, 0]
+    #   shot 2: logical flip on obs 1 -> [0, 1]
+    #   shot 3: correctable single error on obs 0 + logical flip on obs 1 -> [0, 1]
+    #   shot 4: logical flip on both -> [1, 1]
+    data = data_noiseless.copy()
+    data.loc[1, ["10", "11", "12", "15"]] = 1
+    data.loc[2, ["13", "14", "15"]] = 1
+    data.loc[3, ["12", "13", "14", "15"]] = 1
+    data.loc[4, ["10", "11", "12", "13", "14", "15"]] = 1
+
+    joint_lep = qec_decoding.get_logical_error_probability(data, circuit, 0.001)
     per_obs_lep = qec_decoding.get_logical_error_probability(
-        data_noisy, circuit, 0.001, per_observable=True
+        data, circuit, 0.001, per_observable=True
     )
     assert isinstance(joint_lep, float)
+    assert joint_lep == 0.8
+    assert isinstance(per_obs_lep, np.ndarray)
     assert per_obs_lep.shape == (2,)
-    assert np.max(per_obs_lep) <= joint_lep <= np.sum(per_obs_lep)
+    np.testing.assert_array_equal(per_obs_lep, np.array([0.4, 0.6]))
