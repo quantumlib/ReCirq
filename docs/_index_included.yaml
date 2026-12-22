@@ -147,3 +147,11 @@ included:
   items:
     - heading: Experiment Example
       path: /cirq/experiments/random_circuit_sampling/rcs_experiment_demonstration
+
+- heading: Molecular NMR-OTOC
+  description: Molecular nuclear spin echoes (NMR-OTOC) on simulators and real quantum hardware
+  options:
+    - cards
+  items:
+    - heading: Experiment Example
+      path: /cirq/experiments/nmr_otoc/nmr_otoc_demo
