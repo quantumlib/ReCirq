@@ -100,3 +100,6 @@ toc:
 - title: "Kibble-Zurek (KZ) experiment"
   path: /cirq/experiments/kibble_zurek/kz_experiment
 
+- heading: "Molecular NMR-OTOC"
+- title: "Molecular geometry from many-body nuclear spin echoes"
+  path: /cirq/experiments/nmr_otoc/nmr_otoc_demo

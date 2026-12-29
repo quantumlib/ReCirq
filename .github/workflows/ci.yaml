@@ -87,7 +87,12 @@ jobs:
           pip install -r requirements.txt
           python dev_tools/write-ci-requirements.py \
             --relative-cirq-version=${{ matrix.cirq-version }} --all-extras
+          # Remove any cached fqe wheel before and after install so pip builds
+          # fqe for this runner's CPU and never saves a -march=native wheel to
+          # the shared GitHub Actions cache.
+          pip cache remove fqe || true
           pip install --no-binary fqe -r ci-requirements.txt
+          pip cache remove fqe || true
           pip install --no-deps -e .
 
       - name: Test with pytest
